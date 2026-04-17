@@ -97,6 +97,7 @@ func BatchPhotosEdit(router *gin.RouterGroup) {
 			saveRequests []*batch.PhotoSaveRequest
 			saveResults  []bool
 			savedAny     bool
+			mutatedAny   bool
 		)
 
 		if frm.Values != nil {
@@ -118,15 +119,16 @@ func BatchPhotosEdit(router *gin.RouterGroup) {
 			saveResults = outcome.Results
 			preloadedPhotos = outcome.Preloaded
 			savedAny = outcome.SavedAny
+			mutatedAny = savedAny || outcome.Stats.AlbumMutations > 0 || outcome.Stats.LabelMutations > 0
 
-			if n := len(saveRequests); n > 0 && (savedAny || outcome.Stats.AlbumMutations > 0 || outcome.Stats.LabelMutations > 0) {
+			if n := len(saveRequests); n > 0 && mutatedAny {
 				event.AuditInfo([]string{ClientIP(c), "session %s", "batch edit", "update %s", status.Succeeded},
 					s.RefID, english.Plural(n, "picture", "pictures"))
 			}
 		}
 
-		// Refresh selection if core metadata changed; albums and labels are automatically refreshed.
-		if savedAny {
+		// Refresh selection if metadata, albums, or labels changed.
+		if mutatedAny {
 			if photos, _, err = search.BatchPhotos(frm.Photos, s); err != nil {
 				log.Errorf("batch: %s (refresh selection)", clean.Error(err))
 			}
@@ -138,7 +140,7 @@ func BatchPhotosEdit(router *gin.RouterGroup) {
 
 		if len(saveResults) > 0 {
 			for i, saved := range saveResults {
-				if !saved {
+				if !saved && !mutatedAny {
 					continue
 				}
 
@@ -148,11 +150,11 @@ func BatchPhotosEdit(router *gin.RouterGroup) {
 					photo = saveRequests[i].Photo
 				}
 
-				// PublishPhotoEvent(StatusUpdated, photo.PhotoUID, c)
 				SaveSidecarYaml(photo)
 			}
 
-			if savedAny {
+			if mutatedAny {
+				event.EntitiesUpdated("photos", photos)
 				UpdateClientConfig()
 				FlushCoverCache()
 			}
