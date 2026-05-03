@@ -6,6 +6,7 @@ import PLightbox from "component/lightbox.vue";
 import Photo from "model/photo";
 import Thumb from "model/thumb";
 import Album from "model/album";
+import { Marker } from "model/marker";
 import $util from "common/util";
 import { buildNamespace } from "common/storage";
 import clientConfig from "../config";
@@ -277,6 +278,40 @@ describe("PLightbox (low-mock, jsdom-friendly)", () => {
       findSpy.mockRestore();
     });
 
+    it("reloads face markers when the visible overlay is waiting on full photo metadata", async () => {
+      const slideNPhoto = new Photo({
+        UID: "uid-slide-n",
+        Files: [
+          {
+            UID: "file-slide-n",
+            Primary: true,
+            Markers: [{ UID: "marker-visible", Type: "face", X: 0.1, Y: 0.1, W: 0.2, H: 0.2, Invalid: false }],
+          },
+        ],
+      });
+
+      const wrapper = mountLightbox();
+      const reloadFaceMarkers = vi.fn();
+      const ctx = {
+        ...wrapper.vm,
+        photo: new Photo(),
+        model: new Thumb({ UID: "uid-slide-n" }),
+        markersVisible: true,
+        reloadFaceMarkers,
+        $session: { isSidebarRestricted: () => false },
+      };
+
+      const findSpy = vi.spyOn(Photo, "findCached").mockResolvedValue(slideNPhoto);
+
+      wrapper.vm.$options.methods.fetchPhoto.call(ctx, "uid-slide-n");
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(ctx.photo).toBe(slideNPhoto);
+      expect(reloadFaceMarkers).toHaveBeenCalledTimes(1);
+      findSpy.mockRestore();
+    });
+
     it("absorbs a rejected findCached without throwing or mutating this.photo", async () => {
       const findSpy = vi.spyOn(Photo, "findCached").mockRejectedValue(new Error("offline"));
 
@@ -331,6 +366,56 @@ describe("PLightbox (low-mock, jsdom-friendly)", () => {
 
       expect(ctx.photo).toBe(placeholder);
       findSpy.mockRestore();
+    });
+  });
+
+  describe("face marker save race guard", () => {
+    it("loads the current photo before saving a newly drawn marker", async () => {
+      const slidePhoto = new Photo({
+        UID: "uid-face-marker",
+        Files: [{ UID: "file-face-marker", Primary: true, Markers: [] }],
+      });
+      const saveSpy = vi.spyOn(Marker.prototype, "save").mockImplementation(function () {
+        this.UID = "marker-new";
+        return Promise.resolve(this);
+      });
+      const evictSpy = vi.spyOn(Photo, "evictCache").mockImplementation(() => {});
+
+      const wrapper = mountLightbox();
+      const reloadFaceMarkers = vi.fn();
+      const clearPending = vi.fn();
+      const model = new Thumb({ UID: "uid-face-marker" });
+      model.loadPhoto = vi.fn().mockResolvedValue(slidePhoto);
+
+      const ctx = {
+        ...wrapper.vm,
+        photo: new Photo(),
+        model,
+        markersVisible: true,
+        markersBusy: false,
+        pendingNameMarkerUid: null,
+        reloadFaceMarkers,
+        shouldShowEditButton: () => true,
+        $session: { isSidebarRestricted: () => false },
+        $refs: { faceMarkerOverlay: { clearPending } },
+      };
+
+      wrapper.vm.$options.methods.onCreateFaceMarker.call(ctx, { X: 0.1, Y: 0.2, W: 0.3, H: 0.4 });
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(model.loadPhoto).toHaveBeenCalledTimes(1);
+      expect(saveSpy).toHaveBeenCalledTimes(1);
+      expect(slidePhoto.Files[0].Markers).toHaveLength(1);
+      expect(slidePhoto.Files[0].Markers[0].UID).toBe("marker-new");
+      expect(reloadFaceMarkers).toHaveBeenCalled();
+      expect(ctx.pendingNameMarkerUid).toBe("marker-new");
+      expect(clearPending).toHaveBeenCalledTimes(1);
+      expect(ctx.markersBusy).toBe(false);
+
+      saveSpy.mockRestore();
+      evictSpy.mockRestore();
     });
   });
 

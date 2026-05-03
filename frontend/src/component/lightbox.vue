@@ -1714,16 +1714,21 @@ export default {
     fetchPhoto(uid) {
       if (!uid || this.$session.isSidebarRestricted()) {
         this.photo = new Photo();
-        return;
+        return Promise.resolve(this.photo);
       }
 
-      this.model
+      return this.model
         .loadPhoto()
         .then((m) => {
           // Only apply if still showing this photo (prevents race on fast swiping).
           if (this.model && this.model.UID === uid) {
             this.photo = m;
+            if (this.markersVisible) {
+              this.reloadFaceMarkers();
+            }
           }
+
+          return m;
         })
         .catch(() => {});
     },
@@ -1738,7 +1743,11 @@ export default {
         return;
       }
       this.markersVisible = true;
-      this.reloadFaceMarkers();
+      if (this.photo?.UID === this.model?.UID) {
+        this.reloadFaceMarkers();
+      } else {
+        this.fetchPhoto(this.model?.UID);
+      }
     },
     toggleAddingMarker() {
       if (!this.shouldShowEditButton() || this.markersBusy) {
@@ -1750,7 +1759,11 @@ export default {
       }
       this.markersVisible = true;
       this.addingMarker = true;
-      this.reloadFaceMarkers();
+      if (this.photo?.UID === this.model?.UID) {
+        this.reloadFaceMarkers();
+      } else {
+        this.fetchPhoto(this.model?.UID);
+      }
       if (this.$refs.menu) {
         this.$refs.menu.hide();
       }
@@ -1780,41 +1793,44 @@ export default {
       return Promise.resolve(true);
     },
     onCreateFaceMarker(area) {
-      if (!this.photo.UID || !this.shouldShowEditButton() || this.markersBusy) return;
-
-      const file = Array.isArray(this.photo.Files) ? this.photo.Files.find((f) => !!f.Primary) : null;
-      if (!file || !file.UID) return;
-
-      const marker = new Marker({
-        FileUID: file.UID,
-        Type: "face",
-        Src: src.Manual,
-        X: area.X,
-        Y: area.Y,
-        W: area.W,
-        H: area.H,
-      });
+      if (!this.shouldShowEditButton() || this.markersBusy) return;
 
       this.markersBusy = true;
-      marker
-        .save()
+      const ready = this.photo?.UID === this.model?.UID ? Promise.resolve(this.photo) : this.fetchPhoto(this.model?.UID);
+
+      ready
         .then(() => {
-          if (!file.Markers) file.Markers = [];
-          file.Markers.push(marker.getValues());
-          Photo.evictCache(this.photo.UID);
-          this.reloadFaceMarkers();
-          // Trigger inline naming on the fresh row in the sidebar.
-          if (marker.UID) {
-            this.pendingNameMarkerUid = marker.UID;
-          }
-          // Only clear on success — a failed save must leave the rect on
-          // the photo so the user can retry confirmation or cancel.
-          if (this.$refs.faceMarkerOverlay && typeof this.$refs.faceMarkerOverlay.clearPending === "function") {
-            this.$refs.faceMarkerOverlay.clearPending();
-          }
-        })
-        .catch(() => {
-          this.$notify.error(this.$gettext("Failed to save face marker"));
+          if (!this.photo.UID || this.photo.UID !== this.model?.UID) return;
+
+          const file = Array.isArray(this.photo.Files) ? this.photo.Files.find((f) => !!f.Primary) : null;
+          if (!file || !file.UID) return;
+
+          const marker = new Marker({
+            FileUID: file.UID,
+            Type: "face",
+            Src: src.Manual,
+            X: area.X,
+            Y: area.Y,
+            W: area.W,
+            H: area.H,
+          });
+
+          return marker.save()
+            .then(() => {
+              if (!file.Markers) file.Markers = [];
+              file.Markers.push(marker.getValues());
+              Photo.evictCache(this.photo.UID);
+              this.reloadFaceMarkers();
+              if (marker.UID) {
+                this.pendingNameMarkerUid = marker.UID;
+              }
+              if (this.$refs.faceMarkerOverlay && typeof this.$refs.faceMarkerOverlay.clearPending === "function") {
+                this.$refs.faceMarkerOverlay.clearPending();
+              }
+            })
+            .catch(() => {
+              this.$notify.error(this.$gettext("Failed to save face marker"));
+            });
         })
         .finally(() => {
           this.markersBusy = false;

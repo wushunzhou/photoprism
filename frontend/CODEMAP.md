@@ -1,6 +1,6 @@
 PhotoPrism — Frontend CODEMAP
 
-**Last Updated:** March 8, 2026
+**Last Updated:** May 3, 2026
 
 Purpose
 - Help agents and contributors navigate the Vue 3 + Vuetify 3 app quickly and make safe changes.
@@ -49,6 +49,7 @@ Lightbox Integration
 - Prefer `$lightbox.openView(this, index)` when a component or dialog already has the photos in memory. Implement `getLightboxContext(index)` on the view and return `{ models, index, context, allowEdit?, allowSelect? }` so the lightbox can build slides without requerying.
 - Set `allowEdit: false` when the caller shouldn’t expose inline editing (the edit button and `KeyE` shortcut are disabled automatically). Set `allowSelect: false` to hide the selection toggle and block the `.` shortcut so batch-edit dialogs don’t mutate the global clipboard.
 - Legacy `$lightbox.openModels(models, index, collection)` still accepts raw thumb arrays, but it cannot express the context flags—only use it when you truly don’t have a backing view.
+- Face markers in fullscreen are owned by `component/lightbox.vue` and `component/photo/face-marker-overlay.vue`; when the overlay is active, full `Photo` metadata must still be fetched asynchronously so marker visibility and manual saves stay aligned with the current slide.
 
 HTTP Client
 - Axios instance: `src/common/api.js`
