@@ -85,6 +85,19 @@
           </template>
         </v-list-item>
 
+        <v-list-item v-if="canRate" v-tooltip="$gettext('Rating')" prepend-icon="mdi-star-outline" class="metadata__item">
+          <v-rating
+            v-model="photo.Rating"
+            :length="5"
+            clearable
+            hover
+            size="small"
+            :readonly="ratingDisabled"
+            :disabled="ratingDisabled"
+            @update:model-value="confirmRating"
+          ></v-rating>
+        </v-list-item>
+
         <v-list-item
           v-if="!restrictedRole && (cameraInfo || isEditable)"
           v-tooltip="$gettext('Camera')"
@@ -710,6 +723,7 @@ export default {
       chipMenuProps: {
         class: "meta-inline-menu",
       },
+      ratingBusy: false,
       discardDialog: {
         visible: false,
         resolver: null,
@@ -735,6 +749,9 @@ export default {
     canEdit() {
       return Boolean(this.view?.canEdit && this.view?.contextAllowsEdit);
     },
+    canRate() {
+      return this.canEdit && this.photo?.UID && this.$config.feature("ratings");
+    },
     collection() {
       return this.view?.collection;
     },
@@ -752,6 +769,9 @@ export default {
     },
     newMarkerUid() {
       return this.view?.pendingNameMarkerUid;
+    },
+    ratingDisabled() {
+      return this.ratingBusy || Boolean(this.editingField) || this.hasPendingEdit();
     },
     isEditable() {
       return this.canEdit && this.photo && this.photo.Details && !this.restrictedRole;
@@ -1515,6 +1535,33 @@ export default {
         .catch(() => {
           photo.rollback();
           this.$notify.error(this.$gettext("Failed to save changes"));
+        });
+    },
+    confirmRating(value) {
+      const photo = this.view?.photo;
+
+      if (!photo || !photo.UID || !this.canRate || this.ratingDisabled) return;
+
+      const previous = photo.originalValue("Rating");
+      let rating = parseInt(value, 10);
+
+      if (isNaN(rating) || rating < 0) {
+        rating = 0;
+      } else if (rating > 5) {
+        rating = 5;
+      }
+
+      photo.Rating = rating;
+      this.ratingBusy = true;
+
+      photo
+        .setRating(rating)
+        .catch(() => {
+          photo.Rating = previous;
+          this.$notify.error(this.$gettext("Failed to save changes"));
+        })
+        .finally(() => {
+          this.ratingBusy = false;
         });
     },
     confirmCamera(data) {

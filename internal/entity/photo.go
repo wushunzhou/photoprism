@@ -62,6 +62,7 @@ type Photo struct {
 	OriginalName     string        `gorm:"type:VARBINARY(755);" json:"OriginalName" yaml:"OriginalName,omitempty"`
 	PhotoStack       int8          `json:"Stack" yaml:"Stack,omitempty"`
 	PhotoFavorite    bool          `json:"Favorite" yaml:"Favorite,omitempty"`
+	PhotoRating      int8          `gorm:"type:TINYINT;default:0" json:"Rating" yaml:"Rating,omitempty"`
 	PhotoPrivate     bool          `json:"Private" yaml:"Private,omitempty"`
 	PhotoScan        bool          `json:"Scan" yaml:"Scan,omitempty"`
 	PhotoPanorama    bool          `json:"Panorama" yaml:"Panorama,omitempty"`
@@ -818,6 +819,14 @@ func (m *Photo) NormalizeValues() (normalized bool) {
 
 	if timeZone := tz.Name(m.TimeZone); timeZone != m.TimeZone {
 		m.TimeZone = timeZone
+		normalized = true
+	}
+
+	if m.PhotoRating < 0 {
+		m.PhotoRating = 0
+		normalized = true
+	} else if m.PhotoRating > 5 {
+		m.PhotoRating = 5
 		normalized = true
 	}
 

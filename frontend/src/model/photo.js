@@ -57,6 +57,7 @@ export class Photo extends RestModel {
       CaptionSrc: "",
       Resolution: 0,
       Quality: 0,
+      Rating: 0,
       Faces: 0,
       Lat: 0.0,
       Lng: 0.0,
@@ -1124,6 +1125,18 @@ export class Photo extends RestModel {
     this.Private = !this.Private;
 
     return $api.put(this.getEntityResource(), { Private: this.Private });
+  }
+
+  setRating(rating) {
+    let value = parseInt(rating, 10);
+
+    if (isNaN(value) || value < 0) {
+      value = 0;
+    } else if (value > 5) {
+      value = 5;
+    }
+
+    return $api.put(this.getEntityResource(), { Rating: value }).then((resp) => Promise.resolve(this.setValues(resp.data)));
   }
 
   setPrimaryFile(fileUID) {
