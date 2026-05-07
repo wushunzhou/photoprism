@@ -475,7 +475,7 @@
                   variant="flat"
                   class="action-apply action-approve"
                   :loading="saving"
-                  :disabled="saving || !hasUnsavedChanges()"
+                  :disabled="saving || !hasUnsavedChanges() || allSelectedLength === 0"
                   @click.stop="save(false)"
                 >
                   <span>{{ $gettext(`Save`) }}</span>
@@ -781,11 +781,13 @@ export default {
           this.values = this.model.values;
           this.setFormData();
           this.allSelectedLength = this.model.getLengthOfAllSelected();
+          this.updateToggleAll();
         })
         .catch(() => {
           this.values = {};
           this.setFormData();
           this.allSelectedLength = 0;
+          this.updateToggleAll();
         });
     },
     afterLeave() {
@@ -1287,7 +1289,7 @@ export default {
       this.allSelectedLength = this.model.getLengthOfAllSelected();
     },
     updateToggleAll() {
-      this.isAllSelected = this.model.selection.every((photo) => photo.selected);
+      this.isAllSelected = this.model.selection.length > 0 && this.model.selection.every((photo) => photo.selected);
     },
     toggleAll(value) {
       // Handle v-checkbox update:model-value event (value will be boolean)
@@ -1387,6 +1389,14 @@ export default {
 
       // Get currently selected photo UIDs from the model
       const currentlySelectedUIDs = this.model.selection.filter((photo) => photo.selected).map((photo) => photo.id);
+
+      if (currentlySelectedUIDs.length === 0) {
+        this.saving = false;
+        if (close) {
+          this.$emit("close");
+        }
+        return Promise.resolve();
+      }
 
       return this.model
         .save(currentlySelectedUIDs, filteredFormData)
