@@ -1026,7 +1026,7 @@ export default {
       // TODO: In the future, additional models should be dynamically loaded when the index reaches the end of the list.
       if (this.$isRtl) {
         // Reverse the slide direction for right-to-left languages.
-        this.models = models.toReversed();
+        this.models = models.slice().reverse();
         this.index = models.length - (index + 1);
       } else {
         // Keep direction for left-to-right languages.
